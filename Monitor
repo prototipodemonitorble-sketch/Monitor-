@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor Biomédico PRO</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* VARIABLES CSS */
+        :root {
+            --bg-body: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            --bg-card: #ffffff;
+            --text-main: #333333;
+            --text-muted: #7f8c8d;
+            --border-color: #eeeeee;
+            --table-header: #f8f9fa;
+            --table-hover: #f1f5f9;
+        }
+
+        body.dark-mode {
+            --bg-body: #0f172a;
+            --bg-card: #1e293b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --table-header: #0f172a;
+            --table-hover: #334155;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; transition: background-color 0.3s, color 0.3s; }
+        body { background: var(--bg-body); min-height: 100vh; overflow-x: hidden; color: var(--text-main); }
+        
+        .screen { display: none; min-height: 100vh; padding: 20px; }
+        .screen.active { display: block; animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+
+        .connect-container { display: flex; justify-content: center; align-items: center; min-height: 90vh; }
+        .card-center { background: var(--bg-card); padding: 40px; border-radius: 20px; text-align: center; max-width: 550px; width: 100%; box-shadow: 0 15px 50px rgba(0,0,0,0.4); }
+        .icon-big { font-size: 70px; margin-bottom: 10px; animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+        
+        .status-box { background: var(--border-color); padding: 15px; border-radius: 10px; margin: 20px 0; border-left: 5px solid #FF9800; font-weight: bold; color: var(--text-main); }
+        .status-box.connected { border-left-color: #4CAF50; background: rgba(76, 175, 80, 0.1); color: #4CAF50; }
+
+        .btn { padding: 12px 25px; border: none; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; transition: 0.2s; width: 100%; margin-bottom: 10px; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        .btn-blue { background: #2196F3; color: white; }
+        .btn-blue:hover:not(:disabled) { background: #1976D2; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(33,150,243,0.3); }
+        .btn-green { background: #4CAF50; color: white; }
+        .btn-green:hover:not(:disabled) { background: #388E3C; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(76,175,80,0.3); }
+        .btn-red { background: #E74C3C; color: white; }
+        .btn-red:hover:not(:disabled) { background: #C0392B; transform: translateY(-2px); }
+        .btn-outline { background: transparent; border: 2px solid var(--border-color); color: var(--text-muted); }
+        .btn-outline:hover:not(:disabled) { border-color: #999; color: var(--text-main); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .input-group { margin-bottom: 15px; text-align: left; }
+        .input-group label { display: block; margin-bottom: 5px; font-weight: 600; color: var(--text-muted); font-size: 14px; }
+        .input-group input { width: 100%; padding: 12px; border: 2px solid var(--border-color); border-radius: 8px; font-size: 15px; background: var(--bg-card); color: var(--text-main); transition: 0.3s; }
+        .input-group input:focus { outline: none; border-color: #2196F3; box-shadow: 0 0 0 3px rgba(33,150,243,0.1); }
+
+        .patient-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px; max-height: 250px; overflow-y: auto; padding-right: 5px; }
+        .patient-card { background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 10px; padding: 15px; text-align: left; cursor: pointer; transition: 0.2s; position: relative; }
+        .patient-card:hover { border-color: #2196F3; transform: scale(1.02); box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .patient-card h4 { color: #2196F3; margin-bottom: 5px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 25px; }
+        .patient-card p { font-size: 13px; color: var(--text-muted); margin: 2px 0; }
+        .btn-delete { position: absolute; top: 10px; right: 10px; background: transparent; border: none; font-size: 16px; cursor: pointer; opacity: 0.5; transition: 0.2s; }
+        .btn-delete:hover { opacity: 1; transform: scale(1.2); }
+
+        .dashboard-container { max-width: 1200px; margin: 0 auto; }
+        .header-dash { background: var(--bg-card); padding: 20px 30px; border-radius: 15px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        
+        .metrics-wrapper { position: relative; margin-bottom: 25px; }
+        .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; }
+        .metric-card { background: var(--bg-card); padding: 25px; border-radius: 15px; text-align: center; box-shadow: 0 10px 20px rgba(0,0,0,0.05); border-top: 5px solid #333; position: relative; overflow: hidden; transition: 0.3s; }
+        .metric-card.spo2 { border-top-color: #E74C3C; }
+        .metric-card.bpm { border-top-color: #3498DB; }
+        .metric-card.temp { border-top-color: #F1C40F; }
+        .metric-value { font-size: 55px; font-weight: 800; color: var(--text-main); margin: 5px 0; line-height: 1; }
+        .metric-label { color: var(--text-muted); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+        
+        .calibration-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.85); border-radius: 15px; z-index: 100; display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; backdrop-filter: blur(5px); display: none; }
+        .spinner-icon { font-size: 50px; margin-bottom: 15px; animation: spin 2s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        @keyframes flashAlert { 0% { background-color: var(--bg-card); } 50% { background-color: rgba(231, 76, 60, 0.2); } 100% { background-color: var(--bg-card); } }
+        .alert-danger { animation: flashAlert 1s infinite; border-top-color: #E74C3C !important; }
+
+        .chart-container { background: var(--bg-card); padding: 20px; border-radius: 15px; margin-bottom: 25px; width: 100%; box-shadow: 0 10px 20px rgba(0,0,0,0.05); }
+        .chart-wrapper { position: relative; height: 300px; width: 100%; background: #000; border-radius: 8px; overflow: hidden; }
+
+        .history-card { background: var(--bg-card); padding: 25px; border-radius: 15px; box-shadow: 0 10px 20px rgba(0,0,0,0.05); }
+        .table-responsive { overflow-x: auto; margin-top: 15px; max-height: 300px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid var(--border-color); font-size: 14px; color: var(--text-main); }
+        th { background: var(--table-header); font-weight: 700; position: sticky; top: 0; }
+        tr:hover td { background: var(--table-hover); }
+
+        .theme-switch { position: fixed; top: 20px; right: 20px; background: var(--bg-card); border: 2px solid var(--border-color); border-radius: 30px; padding: 5px 15px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: bold; color: var(--text-main); box-shadow: 0 4px 10px rgba(0,0,0,0.2); z-index: 9999; }
+        .theme-switch:hover { transform: scale(1.05); }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        body.dark-mode ::-webkit-scrollbar-thumb { background: #475569; }
+    </style>
+</head>
+<body>
+
+    <button class="theme-switch" onclick="toggleTheme()">
+        <span id="themeIcon">🌙</span> <span id="themeText">Modo Noche</span>
+    </button>
+
+    <div id="screen1" class="screen active">
+        <div class="connect-container">
+            <div class="card-center">
+                <div class="icon-big">🩺</div>
+                <h2 style="color: var(--text-main); margin-bottom: 10px;">Monitor Biomédico PRO</h2>
+                <p style="color: var(--text-muted); margin-top: 5px;">Sistema de Monitoreo Continuo ESP32</p>
+                <div id="statusBox" class="status-box">🔴 Equipo Desconectado</div>
+                <button id="btnConnect" class="btn btn-blue" onclick="connectBLE()"><span>🔍</span> Escanear y Conectar</button>
+                <button id="btnNext1" class="btn btn-green" style="display: none;" onclick="goToScreen(2)"><span>✓</span> Ir al Menú de Pacientes</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen2" class="screen">
+        <div class="connect-container">
+            <div class="card-center" style="max-width: 700px;">
+                <h3 style="color: var(--text-main); margin-bottom: 15px; text-align: left;">➕ Registrar Nuevo Paciente</h3>
+                <div style="display: flex; gap: 15px;">
+                    <div class="input-group" style="flex: 1;">
+                        <label>DNI (8 dígitos)</label>
+                        <input type="text" id="patDni" placeholder="Ej. 71396667" maxlength="8">
+                    </div>
+                    <div class="input-group" style="flex: 2;">
+                        <label>Nombre Completo</label>
+                        <input type="text" id="patName" placeholder="Apellidos y Nombres">
+                    </div>
+                </div>
+                <p id="patAlert" style="color: #E74C3C; font-size: 13px; text-align: left; display: none; margin-top: -10px; margin-bottom: 10px;"></p>
+                <button class="btn btn-blue" onclick="registrarYEntrar()">Registrar e Iniciar Monitoreo</button>
+                <hr style="border: 1px solid var(--border-color); margin: 25px 0;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h3 style="color: var(--text-main);">📂 Pacientes Existentes</h3>
+                    <small style="color: var(--text-muted);">Haz clic para entrar</small>
+                </div>
+                <div id="listaPacientes" class="patient-grid"></div>
+                <button class="btn btn-outline" style="margin-top: 20px;" onclick="goToScreen(1)">← Volver a Conexión</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen3" class="screen">
+        <div class="dashboard-container">
+            <div class="header-dash">
+                <div>
+                    <h2 id="dashPatName" style="margin-bottom: 5px; color: var(--text-main);">Paciente: ---</h2>
+                    <p id="dashPatDni" style="color: var(--text-muted); font-weight: 600;">DNI: ---</p>
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+                    <button id="btnRecalibrar" class="btn btn-outline" style="width: auto; margin: 0; padding: 10px 15px;" onclick="iniciarCalibracion()">🔄 Recalibrar</button>
+                    <button class="btn btn-outline" style="width: auto; margin: 0; padding: 10px 15px;" onclick="cambiarPaciente()">👥 Cambiar Paciente</button>
+                    <button class="btn btn-red" style="width: auto; margin: 0; padding: 10px 15px;" onclick="desconectarYSalir()">🔌 Desconectar</button>
+                </div>
+            </div>
+
+            <div class="metrics-wrapper">
+                <div id="calibrationOverlay" class="calibration-overlay">
+                    <div id="calibIcon" class="spinner-icon" style="font-size: 60px;">👆</div>
+                    <h3 id="calibTitle" style="font-size: 26px;">Coloque el dedo</h3>
+                    <p id="calibDesc" style="color: #ccc; margin-top: 5px;">Calibrando sensores...</p>
+                </div>
+
+                <div class="metrics-grid">
+                    <div id="cardSpO2" class="metric-card spo2">
+                        <div class="metric-label">SpO₂ - Oxigenación</div>
+                        <div class="metric-value" id="valSpO2">--</div>
+                        <div style="color: var(--text-muted); font-size: 12px; font-weight: bold;">%</div>
+                    </div>
+                    <div id="cardBPM" class="metric-card bpm">
+                        <div class="metric-label">Frecuencia Cardíaca</div>
+                        <div class="metric-value" id="valBPM">--</div>
+                        <div style="color: var(--text-muted); font-size: 12px; font-weight: bold;">BPM</div>
+                    </div>
+                    <div id="cardTemp" class="metric-card temp">
+                        <div class="metric-label">Temperatura Corporal</div>
+                        <div class="metric-value" id="valTemp">--</div>
+                        <div style="color: var(--text-muted); font-size: 12px; font-weight: bold;">°C</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <h3 style="color: var(--text-main); margin-bottom: 15px; font-size: 16px;">📈 Onda Pletismográfica (Simulada)</h3>
+                <div class="chart-wrapper">
+                    <canvas id="waveChart"></canvas>
+                </div>
+            </div>
+
+            <div class="history-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <h3 style="color: var(--text-main); font-size: 16px;">📑 Historial Clínico Local</h3>
+                    <div style="display: flex; gap: 10px;">
+                        <button id="btnGuardar" class="btn btn-green" style="width: auto; margin: 0; padding: 8px 15px; font-size: 13px;" onclick="guardarMedicion()">💾 Capturar</button>
+                        <button class="btn btn-blue" style="width: auto; margin: 0; padding: 8px 15px; font-size: 13px;" onclick="exportarCSV()">📊 Excel</button>
+                        <button class="btn btn-outline" style="width: auto; margin: 0; padding: 8px 15px; font-size: 13px;" onclick="limpiarHistorial()"><span style="color:#E74C3C">🗑️ Limpiar</span></button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Hora</th>
+                                <th>SpO₂</th>
+                                <th>Latidos (BPM)</th>
+                                <th>Temperatura</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // MODO OSCURO
+        // ==========================================
+        let isDark = false;
+        function toggleTheme() {
+            isDark = !isDark;
+            document.body.classList.toggle('dark-mode', isDark);
+            document.getElementById('themeIcon').innerText = isDark ? '☀️' : '🌙';
+            document.getElementById('themeText').innerText = isDark ? 'Modo Día' : 'Modo Noche';
+            if(chartInstance) {
+                chartInstance.options.scales.y.grid.color = isDark ? '#1a3a1a' : '#1a3a1a';
+                chartInstance.update();
+            }
+        }
+
+        // ==========================================
+        // NAVEGACIÓN Y CALIBRACIÓN
+        // ==========================================
+        let isCalibrating = false;
+
+        function goToScreen(screenNumber) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById('screen' + screenNumber).classList.add('active');
+            if(screenNumber === 2) renderizarListaPacientes();
+            if(screenNumber === 3) {
+                if(!chartInstance) initChart();
+                cargarTablaHistorial();
+                iniciarCalibracion();
+            }
+        }
+
+        function iniciarCalibracion() {
+            isCalibrating = true;
+            document.getElementById('calibrationOverlay').style.display = 'flex';
+            document.getElementById('btnGuardar').disabled = true;
+            document.getElementById('btnRecalibrar').disabled = true;
+
+            document.getElementById('valSpO2').innerText = '--';
+            document.getElementById('valBPM').innerText = '--';
+            document.getElementById('valTemp').innerText = '--';
+            document.getElementById('cardSpO2').classList.remove('alert-danger');
+            document.getElementById('cardBPM').classList.remove('alert-danger');
+            document.getElementById('cardTemp').classList.remove('alert-danger');
+
+            arrayDatosOnda.fill(0);
+            isWaveDirty = true;
+            if(chartInstance) chartInstance.update('none');
+        }
+
+        // ==========================================
+        // FUNCIÓN CLAVE: DESBLOQUEAR PANTALLA
+        // ==========================================
+        function forzarDesbloqueo() {
+            if (isCalibrating) {
+                isCalibrating = false;
+                document.getElementById('calibrationOverlay').style.display = 'none';
+                document.getElementById('btnGuardar').disabled = false;
+                document.getElementById('btnRecalibrar').disabled = false; 
+            }
+        }
+
+        // ==========================================
+        // BLUETOOTH (BLE)
+        // ==========================================
+        const SERVICE_UUID = '19b10000-e8f2-537e-4f6c-d104768a1214';
+        const SPO2_UUID    = '19b10001-e8f2-537e-4f6c-d104768a1214';
+        const BPM_UUID     = '19b10002-e8f2-537e-4f6c-d104768a1214';
+        const TEMP_UUID    = '19b10003-e8f2-537e-4f6c-d104768a1214';
+        const WAVE_UUID    = '19b10004-e8f2-537e-4f6c-d104768a1214';
+        const STATUS_UUID  = '19b10005-e8f2-537e-4f6c-d104768a1214';
+
+        let bleDevice;
+        const decoder = new TextDecoder('utf-8');
+
+        async function connectBLE() {
+            try {
+                document.getElementById('btnConnect').disabled = true;
+                document.getElementById('statusBox').innerText = '⏳ Buscando ESP32...';
+                bleDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ services: [SERVICE_UUID] }]
+                });
+                document.getElementById('statusBox').innerText = '🔗 Vinculando sensores...';
+                bleDevice.addEventListener('gattserverdisconnected', () => {
+                    document.getElementById('statusBox').className = 'status-box';
+                    document.getElementById('statusBox').innerText = '🔴 Equipo Desconectado';
+                    document.getElementById('btnConnect').style.display = 'block';
+                    document.getElementById('btnNext1').style.display = 'none';
+                    document.getElementById('btnConnect').disabled = false;
+                });
+                const server = await bleDevice.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                await sub(service, SPO2_UUID, handleSpO2);
+                await sub(service, BPM_UUID,  handleBPM);
+                await sub(service, TEMP_UUID, handleTemp);
+                await sub(service, WAVE_UUID, handleWave);
+                try {
+                    await sub(service, STATUS_UUID, handleStatus);
+                } catch (e) { console.warn("STATUS_UUID no encontrado"); }
+                document.getElementById('statusBox').className = 'status-box connected';
+                document.getElementById('statusBox').innerText = '✅ Conectado y Transmitiendo';
+                document.getElementById('btnConnect').style.display = 'none';
+                document.getElementById('btnNext1').style.display = 'block';
+            } catch (error) {
+                console.error(error);
+                document.getElementById('statusBox').innerText = '❌ Error al conectar.';
+                document.getElementById('btnConnect').disabled = false;
+            }
+        }
+
+        async function sub(service, uuid, callback) {
+            const char = await service.getCharacteristic(uuid);
+            await char.startNotifications();
+            char.addEventListener('characteristicvaluechanged', callback);
+        }
+
+        function desconectarYSalir() {
+            if(bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+            isCalibrating = false;
+            document.getElementById('calibrationOverlay').style.display = 'none';
+            goToScreen(1);
+        }
+
+        // ==========================================
+        // HANDLERS DE SENSORES
+        // ==========================================
+        function handleSpO2(event) {
+            let val = decoder.decode(event.target.value).replace(/\0/g, '').trim();
+            if (val !== "" && val !== "0" && val !== "--") forzarDesbloqueo(); 
+            
+            document.getElementById('valSpO2').innerText = val;
+            let card = document.getElementById('cardSpO2');
+            if(parseInt(val) < 90) {
+                card.classList.add('alert-danger');
+            } else {
+                card.classList.remove('alert-danger');
+            }
+        }
+
+        function handleBPM(event) {
+            let val = decoder.decode(event.target.value).replace(/\0/g, '').trim();
+            if (val !== "" && val !== "0" && val !== "--") forzarDesbloqueo();
+            
+            document.getElementById('valBPM').innerText = val;
+            let bpm = parseInt(val);
+            let card = document.getElementById('cardBPM');
+            if(!isNaN(bpm) && (bpm < 50 || bpm > 120)) {
+                card.classList.add('alert-danger');
+            } else {
+                card.classList.remove('alert-danger');
+            }
+        }
+
+        function handleTemp(event) {
+            let val = decoder.decode(event.target.value).replace(/\0/g, '').trim();
+            if (val !== "" && val !== "0" && val !== "--") forzarDesbloqueo();
+
+            document.getElementById('valTemp').innerText = val;
+            let temp = parseFloat(val);
+            let card = document.getElementById('cardTemp');
+            if(!isNaN(temp) && (temp < 35.0 || temp > 38.0)) {
+                card.classList.add('alert-danger');
+            } else {
+                card.classList.remove('alert-danger');
+            }
+        }
+
+        // ==========================================
+        // ONDA Y ESTADOS CON OLED
+        // ==========================================
+        let waveBuffer = [];
+        let rawWaveBuffer = [];
+        const SMA_WINDOW = 5;
+        let isWaveDirty = false; // Control de redibujado inteligente
+
+        function handleWave(event) {
+            if(isCalibrating) return;
+
+            let rawVal = parseInt(decoder.decode(event.target.value));
+            if(isNaN(rawVal)) return;
+
+            rawWaveBuffer.push(rawVal);
+            if(rawWaveBuffer.length > 100) rawWaveBuffer.shift(); 
+
+            let minVal = Math.min(...rawWaveBuffer);
+            let maxVal = Math.max(...rawWaveBuffer);
+            let range = maxVal - minVal;
+
+            let normalizedVal = 50; 
+            if (range > 20) { 
+                normalizedVal = ((rawVal - minVal) / range) * 100;
+            }
+
+            waveBuffer.push(normalizedVal);
+            if (waveBuffer.length > SMA_WINDOW) waveBuffer.shift();
+            let smoothed = waveBuffer.reduce((a,b)=>a+b,0) / waveBuffer.length;
+
+            let ondaFinal = 100 - smoothed;
+
+            arrayDatosOnda.push(ondaFinal);
+            arrayDatosOnda.shift();
+            
+            // Le avisamos al motor gráfico que hay datos nuevos que dibujar
+            isWaveDirty = true; 
+        }
+
+        function handleStatus(event) {
+            let msg = decoder.decode(event.target.value).toUpperCase().replace(/\0/g, '').trim();
+            
+            const overlay = document.getElementById('calibrationOverlay');
+            const icon = document.getElementById('calibIcon');
+            const title = document.getElementById('calibTitle');
+            const desc = document.getElementById('calibDesc');
+
+            if (msg.includes("NO_FINGER")) {
+                isCalibrating = true;
+                overlay.style.display = 'flex';
+                icon.innerText = '👆';
+                icon.style.animation = 'float 2s infinite ease-in-out';
+                title.innerText = "Coloque el dedo";
+                desc.innerText = "Calibrando sensores..."; 
+                
+                document.getElementById('valSpO2').innerText = '--';
+                document.getElementById('valBPM').innerText = '--';
+                document.getElementById('valTemp').innerText = '--';
+                
+                document.getElementById('btnGuardar').disabled = true;
+                document.getElementById('btnRecalibrar').disabled = true;
+                
+                arrayDatosOnda.fill(0);
+                isWaveDirty = true;
+                if(chartInstance) chartInstance.update('none');
+
+            } else if (msg.includes("CALIBRANDO")) {
+                isCalibrating = true;
+                overlay.style.display = 'flex';
+                icon.innerText = '⚙️';
+                icon.style.animation = 'spin 2s linear infinite';
+                title.innerText = "Calculando...";
+                desc.innerText = "(No se mueva)";
+                
+            } else if (msg.includes("LEYENDO")) {
+                forzarDesbloqueo();
+            }
+        }
+
+        // ==========================================
+        // GESTIÓN DE PACIENTES 
+        // ==========================================
+        let pacienteDNI_Actual = "";
+        let pacienteNombre_Actual = "";
+
+        function renderizarListaPacientes() {
+            const grid = document.getElementById('listaPacientes');
+            let baseDatos = JSON.parse(localStorage.getItem('BasePacientes')) || {};
+            grid.innerHTML = '';
+            const dnis = Object.keys(baseDatos);
+            if(dnis.length === 0) {
+                grid.innerHTML = '<p style="color: var(--text-muted); grid-column: span 2; text-align: center; padding: 20px;">Aún no hay pacientes en la base de datos.</p>';
+                return;
+            }
+            dnis.forEach(dni => {
+                let p = baseDatos[dni];
+                let numMediciones = p.mediciones ? p.mediciones.length : 0;
+                grid.innerHTML += `
+                    <div class="patient-card" onclick="seleccionarPacienteRegistrado('${dni}', '${p.nombre}')">
+                        <button class="btn-delete" title="Borrar Paciente" onclick="eliminarPaciente('${dni}', event)">🗑️</button>
+                        <h4>👤 ${p.nombre}</h4>
+                        <p><strong>DNI:</strong> ${dni}</p>
+                        <p>📊 ${numMediciones} registros</p>
+                    </div>
+                `;
+            });
+        }
+
+        function registrarYEntrar() {
+            const dni = document.getElementById('patDni').value.trim();
+            const nombre = document.getElementById('patName').value.trim();
+            const alerta = document.getElementById('patAlert');
+            if(dni === "" || nombre === "") {
+                alerta.innerText = "⚠️ Debes llenar DNI y Nombre.";
+                alerta.style.display = "block";
+                return;
+            }
+            if(!/^\d{8}$/.test(dni)) {
+                alerta.innerText = "⚠️ El DNI debe ser exactamente de 8 dígitos numéricos.";
+                alerta.style.display = "block";
+                return;
+            }
+            let baseDatos = JSON.parse(localStorage.getItem('BasePacientes')) || {};
+            if(baseDatos[dni]) {
+                if(baseDatos[dni].nombre.toLowerCase() !== nombre.toLowerCase()) {
+                    alerta.innerText = `⚠️ El DNI ${dni} ya existe con el nombre: ${baseDatos[dni].nombre}. Usa las tarjetas de abajo.`;
+                    alerta.style.display = "block";
+                    return;
+                }
+            } else {
+                baseDatos[dni] = { nombre: nombre, mediciones: [] };
+                localStorage.setItem('BasePacientes', JSON.stringify(baseDatos));
+            }
+            iniciarDashboard(dni, baseDatos[dni].nombre);
+        }
+
+        function seleccionarPacienteRegistrado(dni, nombre) {
+            iniciarDashboard(dni, nombre);
+        }
+
+        function iniciarDashboard(dni, nombre) {
+            document.getElementById('patAlert').style.display = "none";
+            document.getElementById('patDni').value = "";
+            document.getElementById('patName').value = "";
+            pacienteDNI_Actual = dni;
+            pacienteNombre_Actual = nombre;
+            document.getElementById('dashPatName').innerText = "Paciente: " + nombre;
+            document.getElementById('dashPatDni').innerText = "DNI: " + dni;
+            goToScreen(3);
+        }
+
+        function cambiarPaciente() {
+            isCalibrating = false;
+            document.getElementById('calibrationOverlay').style.display = 'none';
+            waveBuffer = [];
+            arrayDatosOnda.fill(50);
+            isWaveDirty = true;
+            if(chartInstance) chartInstance.update('none');
+            document.getElementById('cardSpO2').classList.remove('alert-danger');
+            document.getElementById('cardBPM').classList.remove('alert-danger');
+            document.getElementById('cardTemp').classList.remove('alert-danger');
+            goToScreen(2);
+        }
+
+        function eliminarPaciente(dni, event) {
+            event.stopPropagation();
+            if(confirm(`¿Estás seguro de borrar al paciente (DNI: ${dni}) y todas sus mediciones?`)) {
+                let baseDatos = JSON.parse(localStorage.getItem('BasePacientes')) || {};
+                delete baseDatos[dni];
+                localStorage.setItem('BasePacientes', JSON.stringify(baseDatos));
+                renderizarListaPacientes();
+            }
+        }
+
+        function limpiarHistorial() {
+            if(confirm(`¿Vaciar el historial clínico de ${pacienteNombre_Actual}?`)) {
+                let baseDatos = JSON.parse(localStorage.getItem('BasePacientes'));
+                baseDatos[pacienteDNI_Actual].mediciones = [];
+                localStorage.setItem('BasePacientes', JSON.stringify(baseDatos));
+                cargarTablaHistorial();
+            }
+        }
+
+        // ==========================================
+        // GRÁFICA OSCILOSCOPIO (MOTOR TURBO A 60-120 FPS)
+        // ==========================================
+        let chartInstance = null;
+        let animationFrameId = null; 
+        let arrayDatosOnda = new Array(150).fill(0);
+        let arrayLabels = new Array(150).fill("");
+
+        function animarOnda() {
+            // Solo redibujamos la onda si llegaron datos nuevos por Bluetooth
+            if (chartInstance && !isCalibrating && isWaveDirty) {
+                chartInstance.update('none');
+                isWaveDirty = false; // "Limpiamos" el aviso para no sobrecargar el navegador
+            }
+            // Sincronía nativa con el monitor (60-120 FPS)
+            animationFrameId = requestAnimationFrame(animarOnda);
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('waveChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: arrayLabels,
+                    datasets: [{
+                        label: 'Señal PPG',
+                        data: arrayDatosOnda,
+                        borderColor: '#00FF00',
+                        borderWidth: 1.5,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    // ELIMINADO EL PARSING: FALSE, este era el culpable que dejaba ciega a la gráfica
+                    scales: {
+                        y: { min: 0, max: 100, grid: { color: '#1a3a1a' }, ticks: { color: '#00FF00', stepSize: 20 } },
+                        x: { display: true, grid: { color: '#1a3a1a' }, ticks: { display: false } }
+                    },
+                    plugins: { legend: { display: false }, tooltip: { enabled: false } }
+                }
+            });
+
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            animarOnda();
+        }
+
+        // ==========================================
+        // GUARDAR Y EXPORTAR
+        // ==========================================
+        function guardarMedicion() {
+            if(isCalibrating) return;
+            const spo2 = document.getElementById('valSpO2').innerText;
+            const bpm = document.getElementById('valBPM').innerText;
+            const temp = document.getElementById('valTemp').innerText;
+            if(spo2 === "--" || bpm === "--" || spo2 === "CALIBRANDO") {
+                alert("Espera a que lleguen datos del sensor.");
+                return;
+            }
+            let baseDatos = JSON.parse(localStorage.getItem('BasePacientes'));
+            const nuevaMedicion = {
+                fecha: new Date().toLocaleDateString(),
+                hora: new Date().toLocaleTimeString(),
+                spo2: spo2,
+                bpm: bpm,
+                temp: temp
+            };
+            baseDatos[pacienteDNI_Actual].mediciones.push(nuevaMedicion);
+            localStorage.setItem('BasePacientes', JSON.stringify(baseDatos));
+            cargarTablaHistorial();
+        }
+
+        function cargarTablaHistorial() {
+            const tbody = document.getElementById('historyTableBody');
+            let baseDatos = JSON.parse(localStorage.getItem('BasePacientes'));
+            let mediciones = baseDatos[pacienteDNI_Actual].mediciones;
+            if(!mediciones || mediciones.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">Sin historial de mediciones. Presiona "Capturar".</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = '';
+            [...mediciones].reverse().forEach(m => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${m.fecha}</strong></td>
+                        <td style="color: var(--text-muted);">${m.hora}</td>
+                        <td style="color:#E74C3C; font-weight:bold">${m.spo2}%</td>
+                        <td style="color:#3498DB; font-weight:bold">${m.bpm}</td>
+                        <td style="color:#F1C40F; font-weight:bold">${m.temp}°C</td>
+                    </tr>
+                `;
+            });
+        }
+
+        function exportarCSV() {
+            let baseDatos = JSON.parse(localStorage.getItem('BasePacientes'));
+            let mediciones = baseDatos[pacienteDNI_Actual].mediciones;
+            if(!mediciones || mediciones.length === 0) {
+                alert("No hay mediciones guardadas para exportar en Excel.");
+                return;
+            }
+            let csvContent = "DNI,Nombre del Paciente,Fecha,Hora,SpO2 (%),Frec. Cardiaca (BPM),Temperatura (C)\n";
+            mediciones.forEach(m => {
+                csvContent += `${pacienteDNI_Actual},${pacienteNombre_Actual},${m.fecha},${m.hora},${m.spo2},${m.bpm},${m.temp}\n`;
+            });
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `Clinico_${pacienteDNI_Actual}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
